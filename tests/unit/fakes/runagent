@@ -1,0 +1,26 @@
+#!/bin/bash
+# shellcheck source=/dev/null
+. "$(dirname "$(readlink -f "$0")")/lib.sh"
+# The script only calls "runagent python3 -c CODE args". Tell the calls apart by their
+# content, not by the whole code, so a reworded script does not break the tests.
+[ "${1:-}" = python3 ] && [ "${2:-}" = -c ] || refuse runagent "$@"
+code=$3
+shift 3
+case "$code" in
+    *agent.tasks.run*)
+        log_call runagent task "$@"
+        answer "task_${1//\//_}_$2" runagent task "$@"
+        ;;
+    # Only the managed view: the update actions read it, not "latest".
+    *'select_repo_view("managed")'*)
+        log_call runagent view "$@"
+        answer "view_$1" runagent view "$@"
+        ;;
+    *'hget("cluster/environment"'*)
+        log_call runagent leader
+        answer leader runagent leader
+        ;;
+    *)
+        refuse runagent python3 -c "$code" "$@"
+        ;;
+esac

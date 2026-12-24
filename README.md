@@ -371,6 +371,21 @@ flowchart TD
     done -- no --> endok([OK, exit 0])
 ```
 
+## Testing
+
+The unit tests need only podman:
+
+```
+tests/unit/run.sh
+```
+
+They run the whole script in a Debian 13 container, with fake `runagent`,
+`dnf`, `curl`, `rpm` and `sleep`. No node is touched.
+
+To make a release, push the tag and let the release workflow create it: nothing
+is public before the tests pass. A release created from the GitHub page is public
+at once, so check first that the unit tests are green on main.
+
 ## License
 
 GPL-3.0, see [LICENSE](LICENSE).
