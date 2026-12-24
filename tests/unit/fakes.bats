@@ -63,3 +63,38 @@ teardown() {
     [ "$status" -eq 0 ]
     [ "$output" = "[]" ]
 }
+
+@test "a numbered answer is for that call only" {
+    answer_out sleep "default"
+    answer_out_n sleep 2 "second"
+    answer_rc_n sleep 2 4
+    run sleep 1
+    [ "$status" -eq 0 ]
+    [ "$output" = "default" ]
+    run sleep 1
+    [ "$status" -eq 4 ]
+    [ "$output" = "second" ]
+    run sleep 1
+    [ "$status" -eq 0 ]
+    [ "$output" = "default" ]
+}
+
+@test "an error answer goes to stderr only" {
+    answer_err dnf "on stderr"
+    run --separate-stderr dnf makecache
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+    [ "$stderr" = "on stderr" ]
+}
+
+@test "dnf answers by what it is asked" {
+    answer_out dnf_repoquery "packages"
+    answer_rc dnf_needs-restarting-help 1
+    answer_rc dnf_needs-restarting 2
+    run dnf repoquery --latest-limit=1
+    [ "$output" = "packages" ]
+    run dnf needs-restarting --help
+    [ "$status" -eq 1 ]
+    run dnf -q needs-restarting -r
+    [ "$status" -eq 2 ]
+}

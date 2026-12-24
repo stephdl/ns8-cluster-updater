@@ -71,3 +71,105 @@ assert_untouched() {
 assert_output_has() {
     [[ "$output" == *"$1"* ]] || { printf 'missing in output: %s\n--- output\n%s\n' "$1" "$output" >&2; return 1; }
 }
+
+# answer_empty KEY: the fake prints nothing and exits 0.
+answer_empty() {
+    : > "$FAKE_DIR/answers/$1"
+}
+
+# answer_err KEY TEXT: the fake prints TEXT on stderr.
+answer_err() {
+    printf '%s\n' "$2" > "$FAKE_DIR/answers/$1.err"
+}
+
+# answer_out_n KEY N TEXT, answer_err_n KEY N TEXT and answer_rc_n KEY N CODE: the same, for the Nth call of KEY only.
+answer_out_n() {
+    printf '%s\n' "$3" > "$FAKE_DIR/answers/$1.$2"
+}
+
+answer_err_n() {
+    printf '%s\n' "$3" > "$FAKE_DIR/answers/$1.$2.err"
+}
+
+answer_rc_n() {
+    printf '%s\n' "$3" > "$FAKE_DIR/answers/$1.$2.rc"
+}
+
+# The calls of every run, written down by hand.
+C_CHECK='curl -fs --max-time 10 -o /dev/null -w %{redirect_url} https://github.com/stephdl/ns8-cluster-updater/releases/latest'
+C_LEADER='runagent leader'
+C_STATUS='runagent task cluster get-cluster-status null'
+C_SUBSCRIPTION='runagent task cluster get-subscription null'
+C_NODES='runagent task cluster list-nodes null'
+C_REPO='dnf -q --refresh --disablerepo=* --enablerepo=ns-baseos,ns-appstream repoquery --latest-limit=1 --qf %{name} %{version} %{release}\n'
+C_REBOOT_PROBE='dnf needs-restarting --help'
+C_REBOOT='dnf -q needs-restarting -r'
+C_VIEW_CORE='runagent view core'
+C_VIEW_UPDATES='runagent view updates'
+C_INSTALLED='runagent task cluster list-installed-modules null'
+C_UPDATE_MODULES='runagent task cluster update-modules {}'
+HEAD_CALLS=("$C_CHECK" "$C_LEADER" "$C_STATUS" "$C_SUBSCRIPTION")
+
+# The leader of three nodes, no subscription. Node 1 is this one.
+cluster3() {
+    answer_out curl "$RELEASE_URL/1.1.0"
+    answer_out leader True
+    answer_out task_cluster_get-cluster-status '{"nodes":[{"id":1,"local":true},{"id":2,"local":false},{"id":3,"local":false}]}'
+    answer_out task_cluster_get-subscription '{"subscription":null}'
+}
+
+# node_json ID OS_NAME VERSION: a node of list-nodes, with the OS read by the metrics module.
+node_json() {
+    printf '{"node_id":%s,"fqdn":"node%s.example.org","os_release":{"name":"%s","version":"%s"}}' "$1" "$1" "$2" "$3"
+}
+
+# nodes_answer NODE_JSON...: the answer of list-nodes.
+nodes_answer() {
+    local IFS=,
+    answer_out task_cluster_list-nodes "{\"nodes\":[$*]}"
+}
+
+# Three Rocky Linux 9.7 nodes with nothing new in the repositories, every update-os works.
+# Node 1 needs no reboot.
+rocky3() {
+    local id
+    cluster3
+    nodes_answer "$(node_json 1 'Rocky Linux' 9.7)" "$(node_json 2 'Rocky Linux' 9.7)" "$(node_json 3 'Rocky Linux' 9.7)"
+    answer_out dnf_repoquery 'rocky-release 9.7 1.el9'
+    for id in 1 2 3; do
+        answer_empty "task_node_${id}_update-os"
+    done
+    answer_empty dnf_needs-restarting-help
+    answer_rc dnf_needs-restarting 0
+}
+
+# Core and apps with nothing to update.
+nothing_pending() {
+    answer_out view_core '[{"instances":[{"id":"loki1","version":"1.0.0","update":"","node_id":1}]}]'
+    answer_out view_updates '[]'
+}
+
+# count_calls LINE: how many calls are exactly LINE.
+count_calls() {
+    grep -cFx -- "$1" "$FAKE_DIR/calls.log" || true
+}
+
+# No line of the output starts with TEXT.
+assert_no_line_starting() {
+    local line
+    for line in "${lines[@]}"; do
+        if [[ "$line" == "$1"* ]]; then
+            printf 'a line starts with: %s\n--- output\n%s\n' "$1" "$output" >&2
+            return 1
+        fi
+    done
+}
+
+assert_line() {
+    local line
+    for line in "${lines[@]}"; do
+        [ "$line" != "$1" ] || return 0
+    done
+    printf 'missing line: %s\n--- output\n%s\n' "$1" "$output" >&2
+    return 1
+}

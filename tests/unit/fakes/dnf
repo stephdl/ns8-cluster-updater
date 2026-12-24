@@ -2,4 +2,11 @@
 # shellcheck source=/dev/null
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 log_call dnf "$@"
-answer dnf dnf "$@"
+# The script calls dnf for three different things: tell them apart by the arguments.
+case "$*" in
+    *repoquery*) key=dnf_repoquery ;;
+    *'needs-restarting --help'*) key=dnf_needs-restarting-help ;;
+    *needs-restarting*) key=dnf_needs-restarting ;;
+    *) key=dnf ;;
+esac
+answer "$key" dnf "$@"
