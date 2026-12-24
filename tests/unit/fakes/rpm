@@ -1,0 +1,5 @@
+#!/bin/bash
+# shellcheck source=/dev/null
+. "$(dirname "$(readlink -f "$0")")/lib.sh"
+log_call rpm "$@"
+answer rpm rpm "$@"
