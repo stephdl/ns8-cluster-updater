@@ -13,12 +13,21 @@ refuse() {
     exit 99
 }
 
-# Prints answers/<key> and exits with answers/<key>.rc. Refuses when neither file exists.
+# Prints answers/<key> and exits with answers/<key>.rc. Refuses when no answer file exists.
+# answers/<key>.err goes to stderr. answers/<key>.N is for the Nth call of the key only.
 answer() {
-    local file="$FAKE_DIR/answers/$1"
+    local key=$1 file n=0
     shift
-    [ -e "$file" ] || [ -e "$file.rc" ] || refuse "$@"
+    [ ! -e "$FAKE_DIR/count_$key" ] || n=$(cat "$FAKE_DIR/count_$key")
+    n=$((n + 1))
+    echo "$n" > "$FAKE_DIR/count_$key"
+    file=$FAKE_DIR/answers/$key
+    if [ -e "$file.$n" ] || [ -e "$file.$n.rc" ] || [ -e "$file.$n.err" ]; then
+        file=$file.$n
+    fi
+    [ -e "$file" ] || [ -e "$file.rc" ] || [ -e "$file.err" ] || refuse "$@"
     [ ! -e "$file" ] || cat "$file"
+    [ ! -e "$file.err" ] || cat "$file.err" >&2
     [ ! -e "$file.rc" ] || exit "$(cat "$file.rc")"
     exit 0
 }
